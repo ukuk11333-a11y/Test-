@@ -1,0 +1,730 @@
+--[[=========================================================
+  BLOX FRUITS - BASIC PACK (v2)
+  Chuc nang: Auto Farm, Kill Aura, Auto Quest, Auto Chest,
+  ESP nguoi choi / quai, Speed, Jump, Infinite Energy,
+  Auto Haki, Noclip, Infinite Jump, Fly, Anti-AFK,
+  Teleport dao, Teleport NPC.
+  Dan vao executor (Delta / Arceus X / Xeno / Codex / ...) -> Execute.
+=========================================================]]
+
+local CONFIG = {
+    FarmRange      = 120,   -- ban kinh tim quai de auto farm
+    AuraRange      = 60,    -- ban kinh kill aura
+    AttackDelay    = 0.15,  -- giay giua 2 lan danh
+    SpeedValue     = 60,    -- toc do chay khi bat Speed
+    JumpValue      = 200,   -- luc nhay khi bat Jump
+    FlySpeed       = 120,   -- toc do bay
+    HakiInterval   = 1.0,   -- giay giua moi lan bat Haki
+    IslandOffset   = 30,    -- do cao dat khi teleport toi dao
+    ScanInterval   = 1.5,   -- giay lam moi danh sach vat the tuong tac
+}
+
+-- ================= SERVICES =================
+local Players    = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS        = game:GetService("UserInputService")
+local VU         = game:GetService("VirtualUser")
+local LP         = Players.LocalPlayer
+
+local VIM = nil
+pcall(function()
+    VIM = game:GetService("VirtualInputManager")
+end)
+
+-- ================= STATE =================
+local State = {
+    AutoFarm   = false,
+    KillAura   = false,
+    AutoQuest  = false,
+    AutoChest  = false,
+    ESPPlayers = false,
+    ESPEnemies = false,
+    Speed      = false,
+    Jump       = false,
+    InfEnergy  = false,
+    AutoHaki   = false,
+    Noclip     = false,
+    InfJump    = false,
+    Fly        = false,
+    AntiAFK    = false,
+}
+
+-- ================= HELPERS =================
+local function char()
+    return LP.Character
+end
+
+local function hrp()
+    local c = LP.Character
+    if c then
+        return c:FindFirstChild("HumanoidRootPart")
+    end
+    return nil
+end
+
+local function hum()
+    local c = LP.Character
+    if c then
+        return c:FindFirstChildOfClass("Humanoid")
+    end
+    return nil
+end
+
+local function keyPress(keycode)
+    if VIM then
+        local ok = pcall(function()
+            VIM:SendKeyEvent(true, keycode, false, game)
+        end)
+        task.wait(0.05)
+        pcall(function()
+            VIM:SendKeyEvent(false, keycode, false, game)
+        end)
+        if ok then
+            return
+        end
+    end
+    pcall(function()
+        VU:CaptureController()
+        VU:KeyPress(keycode)
+    end)
+end
+
+local function attack()
+    local ok = pcall(function()
+        VU:CaptureController()
+        VU:ClickButton1(Vector2.new(0, 0))
+    end)
+    if not ok then
+        local c = LP.Character
+        if c then
+            local tool = c:FindFirstChildOfClass("Tool")
+            if tool then
+                pcall(function()
+                    tool:Activate()
+                end)
+            end
+        end
+    end
+end
+
+local function enemyList()
+    local out = {}
+    local folder = workspace:FindFirstChild("Enemies")
+    if not folder then
+        return out
+    end
+    for _, m in ipairs(folder:GetChildren()) do
+        local h = m:FindFirstChildOfClass("Humanoid")
+        local root = m:FindFirstChild("HumanoidRootPart")
+        if h and root and h.Health > 0 then
+            out[#out + 1] = { model = m, hum = h, root = root }
+        end
+    end
+    return out
+end
+
+local function nearestEnemy(range)
+    local r = hrp()
+    if not r then
+        return nil
+    end
+    local best, bestD = nil, range or math.huge
+    for _, e in ipairs(enemyList()) do
+        local d = (e.root.Position - r.Position).Magnitude
+        if d <= bestD then
+            bestD = d
+            best = e
+        end
+    end
+    return best
+end
+
+local function firePrompt(prompt)
+    pcall(function()
+        prompt:InputHoldBegin()
+        task.wait(math.max(prompt.HoldDuration or 0.05, 0.05))
+        prompt:InputHoldEnd()
+    end)
+end
+
+-- ============ SCAN VAT THE TUONG TAC ============
+local scanCache = { time = -999, list = {} }
+
+local function getInteractables()
+    if os.clock() - scanCache.time < CONFIG.ScanInterval then
+        return scanCache.list
+    end
+    scanCache.time = os.clock()
+
+    local list = {}
+    local roots = {}
+    local mapFolder = workspace:FindFirstChild("Map")
+    local npcFolder = workspace:FindFirstChild("NPCs")
+    if mapFolder then
+        roots[#roots + 1] = mapFolder
+    end
+    if npcFolder then
+        roots[#roots + 1] = npcFolder
+    end
+
+    for _, rootObj in ipairs(roots) do
+        for _, d in ipairs(rootObj:GetDescendants()) do
+            if d:IsA("ProximityPrompt") then
+                local holder = d.Parent
+                local pos = nil
+                if holder and holder:IsA("BasePart") then
+                    pos = holder.Position
+                elseif holder and holder:IsA("Model") then
+                    local p = holder:FindFirstChild("HumanoidRootPart") or holder.PrimaryPart
+                    if p then
+                        pos = p.Position
+                    end
+                end
+                if pos then
+                    local name = string.lower(holder.Name)
+                    local parentName = ""
+                    if holder.Parent then
+                        parentName = string.lower(holder.Parent.Name)
+                    end
+                    list[#list + 1] = {
+                        prompt = d,
+                        pos = pos,
+                        name = name .. " " .. parentName,
+                    }
+                end
+            end
+        end
+    end
+
+    scanCache.list = list
+    return list
+end
+
+local function nearestPrompt(keywords)
+    local r = hrp()
+    if not r then
+        return nil
+    end
+    local best, bestD = nil, math.huge
+    for _, it in ipairs(getInteractables()) do
+        local hit = false
+        for _, k in ipairs(keywords) do
+            if string.find(it.name, k, 1, true) then
+                hit = true
+                break
+            end
+        end
+        if hit then
+            local d = (it.pos - r.Position).Magnitude
+            if d < bestD then
+                bestD = d
+                best = it
+            end
+        end
+    end
+    return best
+end
+
+-- ================= ESP =================
+local espObjects = {}
+
+local function setHighlight(model, color)
+    local h = espObjects[model]
+    if not h or not h.Parent then
+        h = Instance.new("Highlight")
+        h.Name = "BF_ESP"
+        h.Adornee = model
+        h.FillTransparency = 0.65
+        h.OutlineSize = 2
+        h.Parent = model
+        espObjects[model] = h
+    end
+    h.FillColor = color
+    h.OutlineColor = color
+    h.Enabled = true
+end
+
+local function refreshESP()
+    local keep = {}
+
+    if State.ESPPlayers then
+        for _, pl in ipairs(Players:GetPlayers()) do
+            if pl ~= LP and pl.Character then
+                keep[pl.Character] = true
+                setHighlight(pl.Character, Color3.fromRGB(0, 255, 120))
+            end
+        end
+    end
+
+    if State.ESPEnemies then
+        for _, e in ipairs(enemyList()) do
+            keep[e.model] = true
+            setHighlight(e.model, Color3.fromRGB(255, 60, 60))
+        end
+    end
+
+    for model, h in pairs(espObjects) do
+        if not keep[model] then
+            if h and h.Parent then
+                h:Destroy()
+            end
+            espObjects[model] = nil
+        end
+    end
+end
+
+-- ================= TELEPORT DATA =================
+local islands = {}
+local islandIndex = 1
+local npcs = {}
+local npcIndex = 1
+
+local function scanIslands()
+    islands = {}
+    local map = workspace:FindFirstChild("Map")
+    if not map then
+        return
+    end
+    for _, m in ipairs(map:GetChildren()) do
+        if m:IsA("Model") then
+            local ok, cf, size = pcall(function()
+                return m:GetBoundingBox()
+            end)
+            if ok and cf and size then
+                islands[#islands + 1] = {
+                    name = m.Name,
+                    pos = cf.Position + Vector3.new(0, size.Y * 0.5 + CONFIG.IslandOffset, 0),
+                }
+            end
+        end
+    end
+    table.sort(islands, function(a, b)
+        return a.name < b.name
+    end)
+    if islandIndex > #islands then
+        islandIndex = 1
+    end
+end
+
+local function scanNPCs()
+    npcs = {}
+    local folder = workspace:FindFirstChild("NPCs")
+    if folder then
+        for _, m in ipairs(folder:GetChildren()) do
+            local root = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+            if root then
+                npcs[#npcs + 1] = { name = m.Name, pos = root.Position }
+            end
+        end
+    else
+        local map = workspace:FindFirstChild("Map")
+        if map then
+            for _, d in ipairs(map:GetDescendants()) do
+                if d:IsA("Model") and d:FindFirstChildOfClass("Humanoid") then
+                    local root = d:FindFirstChild("HumanoidRootPart") or d.PrimaryPart
+                    if root then
+                        npcs[#npcs + 1] = { name = d.Name, pos = root.Position }
+                    end
+                end
+            end
+        end
+    end
+    table.sort(npcs, function(a, b)
+        return a.name < b.name
+    end)
+    if npcIndex > #npcs then
+        npcIndex = 1
+    end
+end
+
+local function tpTo(pos)
+    local r = hrp()
+    if r then
+        r.CFrame = CFrame.new(pos)
+    end
+end
+
+-- ================= GUI =================
+local gui = Instance.new("ScreenGui")
+gui.Name = "BloxFruitsBasicGUI"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = LP:WaitForChild("PlayerGui")
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 270, 0, 520)
+main.Position = UDim2.new(0, 20, 0, 60)
+main.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
+main.BackgroundTransparency = 0.05
+main.BorderSizePixel = 0
+main.Parent = gui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 10)
+mainCorner.Parent = main
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 36)
+title.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+title.BorderSizePixel = 0
+title.Text = "  Blox Fruits - Basic"
+title.TextColor3 = Color3.fromRGB(240, 240, 240)
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.Parent = main
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 10)
+titleCorner.Parent = title
+
+-- keo bang
+local dragging = false
+local dragStart = nil
+local startPos = nil
+
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        main.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.new(1, -12, 1, -186)
+scroll.Position = UDim2.new(0, 6, 0, 42)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 4
+scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.Parent = main
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 4)
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Parent = scroll
+
+local order = 0
+
+local function applyToggleSideEffects(key)
+    if key == "Speed" then
+        local h = hum()
+        if h then
+            h.WalkSpeed = State.Speed and CONFIG.SpeedValue or 16
+        end
+    elseif key == "Jump" then
+        local h = hum()
+        if h then
+            h.UseJumpPower = true
+            h.JumpPower = State.Jump and CONFIG.JumpValue or 50
+        end
+    elseif key == "Fly" and not State.Fly then
+        local h = hum()
+        if h then
+            h.PlatformStand = false
+        end
+    end
+end
+
+local function addToggle(name, key)
+    order = order + 1
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -6, 0, 30)
+    btn.BackgroundColor3 = Color3.fromRGB(34, 38, 48)
+    btn.BorderSizePixel = 0
+    btn.TextColor3 = Color3.fromRGB(230, 230, 230)
+    btn.Font = Enum.Font.Gotham
+    btn.TextSize = 13
+    btn.Text = "[OFF] " .. name
+    btn.LayoutOrder = order
+    btn.Parent = scroll
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 6)
+    c.Parent = btn
+
+    btn.MouseButton1Click:Connect(function()
+        State[key] = not State[key]
+        if State[key] then
+            btn.Text = "[ON]  " .. name
+            btn.BackgroundColor3 = Color3.fromRGB(32, 110, 72)
+        else
+            btn.Text = "[OFF] " .. name
+            btn.BackgroundColor3 = Color3.fromRGB(34, 38, 48)
+        end
+        applyToggleSideEffects(key)
+    end)
+end
+
+addToggle("Auto Farm (danh quai)", "AutoFarm")
+addToggle("Kill Aura", "KillAura")
+addToggle("Auto Quest (nhan nhiem vu)", "AutoQuest")
+addToggle("Auto Chest (nhat ruong)", "AutoChest")
+addToggle("ESP nguoi choi", "ESPPlayers")
+addToggle("ESP quai", "ESPEnemies")
+addToggle("Speed", "Speed")
+addToggle("Jump", "Jump")
+addToggle("Infinite Energy", "InfEnergy")
+addToggle("Auto Haki (J/K)", "AutoHaki")
+addToggle("Noclip", "Noclip")
+addToggle("Infinite Jump", "InfJump")
+addToggle("Fly (WASD + Space/Ctrl)", "Fly")
+addToggle("Anti-AFK", "AntiAFK")
+
+-- ============ KHU TELEPORT ============
+local bottom = Instance.new("Frame")
+bottom.Size = UDim2.new(1, -12, 0, 128)
+bottom.Position = UDim2.new(0, 6, 1, -134)
+bottom.BackgroundColor3 = Color3.fromRGB(26, 29, 38)
+bottom.BorderSizePixel = 0
+bottom.Parent = main
+
+local bottomCorner = Instance.new("UICorner")
+bottomCorner.CornerRadius = UDim.new(0, 8)
+bottomCorner.Parent = bottom
+
+local islandLabel = Instance.new("TextLabel")
+islandLabel.Size = UDim2.new(1, -12, 0, 24)
+islandLabel.Position = UDim2.new(0, 6, 0, 4)
+islandLabel.BackgroundTransparency = 1
+islandLabel.TextColor3 = Color3.fromRGB(200, 220, 255)
+islandLabel.Font = Enum.Font.Gotham
+islandLabel.TextSize = 13
+islandLabel.TextXAlignment = Enum.TextXAlignment.Left
+islandLabel.Text = "Dao: (bam Lam moi)"
+islandLabel.Parent = bottom
+
+local npcLabel = Instance.new("TextLabel")
+npcLabel.Size = UDim2.new(1, -12, 0, 24)
+npcLabel.Position = UDim2.new(0, 6, 0, 64)
+npcLabel.BackgroundTransparency = 1
+npcLabel.TextColor3 = Color3.fromRGB(255, 220, 180)
+npcLabel.Font = Enum.Font.Gotham
+npcLabel.TextSize = 13
+npcLabel.TextXAlignment = Enum.TextXAlignment.Left
+npcLabel.Text = "NPC: (bam Lam moi)"
+npcLabel.Parent = bottom
+
+local function smallBtn(parent, text, x, y, w, fn)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, w, 0, 26)
+    b.Position = UDim2.new(0, x, 0, y)
+    b.BackgroundColor3 = Color3.fromRGB(50, 56, 72)
+    b.BorderSizePixel = 0
+    b.TextColor3 = Color3.fromRGB(235, 235, 235)
+    b.Font = Enum.Font.Gotham
+    b.TextSize = 12
+    b.Text = text
+    b.Parent = parent
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 5)
+    c.Parent = b
+
+    b.MouseButton1Click:Connect(fn)
+    return b
+end
+
+local function updateIslandLabel()
+    if #islands == 0 then
+        islandLabel.Text = "Dao: (chua co du lieu)"
+    else
+        islandLabel.Text = "Dao " .. islandIndex .. "/" .. #islands .. ": " .. islands[islandIndex].name
+    end
+end
+
+local function updateNpcLabel()
+    if #npcs == 0 then
+        npcLabel.Text = "NPC: (chua co du lieu)"
+    else
+        npcLabel.Text = "NPC " .. npcIndex .. "/" .. #npcs .. ": " .. npcs[npcIndex].name
+    end
+end
+
+smallBtn(bottom, "<", 6, 32, 30, function()
+    if #islands > 0 then
+        islandIndex = islandIndex - 1
+        if islandIndex < 1 then
+            islandIndex = #islands
+        end
+        updateIslandLabel()
+    end
+end)
+
+smallBtn(bottom, "TP", 38, 32, 92, function()
+    if #islands > 0 then
+        tpTo(islands[islandIndex].pos)
+    end
+end)
+
+smallBtn(bottom, ">", 132, 32, 30, function()
+    if #islands > 0 then
+        islandIndex = islandIndex + 1
+        if islandIndex > #islands then
+            islandIndex = 1
+        end
+        updateIslandLabel()
+    end
+end)
+
+smallBtn(bottom, "Lam moi", 164, 32, 82, function()
+    scanIslands()
+    scanNPCs()
+    updateIslandLabel()
+    updateNpcLabel()
+end)
+
+smallBtn(bottom, "<", 6, 92, 30, function()
+    if #npcs > 0 then
+        npcIndex = npcIndex - 1
+        if npcIndex < 1 then
+            npcIndex = #npcs
+        end
+        updateNpcLabel()
+    end
+end)
+
+smallBtn(bottom, "TP", 38, 92, 92, function()
+    if #npcs > 0 then
+        local p = npcs[npcIndex].pos
+        tpTo(p + Vector3.new(0, 3, 4))
+    end
+end)
+
+smallBtn(bottom, ">", 132, 92, 30, function()
+    if #npcs > 0 then
+        npcIndex = npcIndex + 1
+        if npcIndex > #npcs then
+            npcIndex = 1
+        end
+        updateNpcLabel()
+    end
+end)
+
+-- ============ FLY ============
+local flyWasOn = false
+
+local function updateFly()
+    local root = hrp()
+    local h = hum()
+    local cam = workspace.CurrentCamera
+    if not root or not h or not cam then
+        return
+    end
+
+    local dir = Vector3.new(0, 0, 0)
+    if UIS:IsKeyDown(Enum.KeyCode.W) then
+        dir = dir + cam.CFrame.LookVector
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.S) then
+        dir = dir - cam.CFrame.LookVector
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.A) then
+        dir = dir - cam.CFrame.RightVector
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.D) then
+        dir = dir + cam.CFrame.RightVector
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.Space) then
+        dir = dir + Vector3.new(0, 1, 0)
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+        dir = dir - Vector3.new(0, 1, 0)
+    end
+
+    if dir.Magnitude > 0 then
+        dir = dir.Unit * CONFIG.FlySpeed
+    end
+
+    h.PlatformStand = true
+    root.CFrame = CFrame.new(root.Position + dir * 0.1)
+end
+
+-- ============ INFINITE JUMP ============
+UIS.JumpRequest:Connect(function()
+    if State.InfJump then
+        local h = hum()
+        if h then
+            h:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end
+end)
+
+-- ============ ANTI-AFK ============
+LP.Idled:Connect(function()
+    if State.AntiAFK then
+        pcall(function()
+            VU:CaptureController()
+            VU:ClickButton2(Vector2.new(0, 0))
+        end)
+    end
+end)
+
+-- ============ LOOP CHINH ============
+local lastAttack = 0
+local lastHaki = 0
+local lastQuest = 0
+local lastChest = 0
+
+local function update()
+    local c = LP.Character
+    local root = c and c:FindFirstChild("HumanoidRootPart")
+    local h = c and c:FindFirstChildOfClass("Humanoid")
+
+    -- Speed
+    if State.Speed and h then
+        h.WalkSpeed = CONFIG.SpeedValue
+    end
+
+    -- Jump
+    if State.Jump and h then
+        h.UseJumpPower = true
+        h.JumpPower = CONFIG.JumpValue
+    end
+
+    -- Noclip
+    if State.Noclip and c then
+        for _, p in ipairs(c:GetDescendants()) do
+            if p:IsA("BasePart") and p.CanCollide then
+                p.CanCollide = false
+            end
+        end
+    end
+
+    -- Infinite Energy
+    if State.InfEnergy then
+        local targets = { c, LP }
+        for _, t in ipairs(targets) do
+            if t then
+                for _, d in ipairs(t:GetDescendants()) do
+                    if d:IsA("NumberValue") and string.lower(d.Name) == "energy" then
+                        d.Value = 100
+                    end
+                end
+            end
+        end
+    end
+
+    -- Auto Haki
+    i
