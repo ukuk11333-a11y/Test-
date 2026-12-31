@@ -1,255 +1,717 @@
-local P=game:GetService("Players").LocalPlayer
-local RS=game:GetService("RunService")
-local UIS=game:GetService("UserInputService")
-local TS=game:GetService("TeleportService")
-local HS=game:GetService("HttpService")
+--=====================================================================
+--  ZAKA HUB  ·  BLOX FRUITS  (All-in-One)
+--  Dán vào executor (Delta / Arceus X / Xeno / Zaka ...) rồi Execute
+--  Phím tắt: RightShift = ẩn / hiện menu
+--=====================================================================
 
-local sg=Instance.new("ScreenGui")
-sg.Name="MĐ"
-sg.ResetOnSpawn=false
-sg.Parent=game:GetService("CoreGui")
+local Players         = game:GetService("Players")
+local Rep             = game:GetService("ReplicatedStorage")
+local WS              = game:GetService("Workspace")
+local Lighting        = game:GetService("Lighting")
+local UIS             = game:GetService("UserInputService")
+local TeleportService = game:GetService("TeleportService")
+local VirtualUser     = game:GetService("VirtualUser")
+local VIM             = game:GetService("VirtualInputManager")
+local RunService      = game:GetService("RunService")
+local LP              = Players.LocalPlayer
 
-local mf=Instance.new("Frame",sg)
-mf.Size=UDim2.new(0,260,0,360)
-mf.Position=UDim2.new(.5,-130,.5,-180)
-mf.BackgroundColor3=Color3.fromRGB(22,22,32)
-mf.Active=true mf.Draggable=true
-Instance.new("UICorner",mf).CornerRadius=UDim.new(0,10)
+local sleep = (task and task.wait) or wait
+local spawnTask = (task and task.spawn) or spawn
 
-local lg=Instance.new("TextLabel",mf)
-lg.Size=UDim2.new(0,36,0,36) lg.Position=UDim2.new(0,8,0,6)
-lg.BackgroundColor3=Color3.fromRGB(45,100,200) lg.Text="MĐ"
-lg.TextColor3=Color3.fromRGB(255,200,50) lg.Font=Enum.Font.GothamBlack lg.TextSize=18
-Instance.new("UICorner",lg).CornerRadius=UDim.new(0,8)
-
-local tl=Instance.new("TextLabel",mf)
-tl.Size=UDim2.new(1,-100,0,36) tl.Position=UDim2.new(0,50,0,6)
-tl.BackgroundTransparency=1 tl.Text="MĐ - Menu"
-tl.TextColor3=Color3.new(1,1,1) tl.Font=Enum.Font.GothamBold tl.TextSize=15
-tl.TextXAlignment=Enum.TextXAlignment.Left
-
-local cl=Instance.new("TextButton",mf)
-cl.Size=UDim2.new(0,28,0,28) cl.Position=UDim2.new(1,-36,0,10)
-cl.BackgroundColor3=Color3.fromRGB(220,60,60) cl.Text="✕"
-cl.TextColor3=Color3.new(1,1,1) cl.Font=Enum.Font.GothamBold
-Instance.new("UICorner",cl).CornerRadius=UDim.new(0,6)
-
-local tabBar=Instance.new("Frame",mf)
-tabBar.Size=UDim2.new(1,-20,0,32) tabBar.Position=UDim2.new(0,10,0,48)
-tabBar.BackgroundColor3=Color3.fromRGB(38,38,52)
-Instance.new("UICorner",tabBar).CornerRadius=UDim.new(0,6)
-
-local content=Instance.new("Frame",mf)
-content.Size=UDim2.new(1,-20,1,-90) content.Position=UDim2.new(0,10,0,88)
-content.BackgroundTransparency=1
-
-local tabs,pages={},{}
-local tabNames={"Tốc Độ","Biến Hình","Khác"}
-local function switchTab(i)
-    for j,p in ipairs(pages)do p.Visible=(j==i) end
-    for j,t in ipairs(tabs)do
-        t.BackgroundColor3=(j==i)and Color3.fromRGB(70,140,220)or Color3.fromRGB(45,100,200)
-    end
-end
-for i,name in ipairs(tabNames)do
-    local tb=Instance.new("TextButton",tabBar)
-    tb.Size=UDim2.new(1/#tabNames,-2,1,-4) tb.Position=UDim2.new((i-1)/#tabNames,2,0,2)
-    tb.BackgroundColor3=Color3.fromRGB(45,100,200) tb.Text=name
-    tb.TextColor3=Color3.new(1,1,1) tb.Font=Enum.Font.GothamBold tb.TextSize=12
-    Instance.new("UICorner",tb).CornerRadius=UDim.new(0,5)
-    tb.MouseButton1Click:Connect(function() switchTab(i) end)
-    tabs[i]=tb
-    local page=Instance.new("Frame",content)
-    page.Size=UDim2.new(1,0,1,0) page.BackgroundTransparency=1
-    page.Visible=(i==1)
-    Instance.new("UIListLayout",page).Padding=UDim.new(0,6)
-    pages[i]=page
+--=====================================================================
+--  0. DỌN BẢN CŨ
+--=====================================================================
+if getgenv and type(getgenv().ZakaBF) == "table" then
+    pcall(getgenv().ZakaBF.Unload)
 end
 
-local function B(parent,t,f)
-    local b=Instance.new("TextButton",parent)
-    b.Size=UDim2.new(1,0,0,30) b.Text=t
-    b.BackgroundColor3=Color3.fromRGB(45,100,200)
-    b.TextColor3=Color3.new(1,1,1) b.Font=Enum.Font.GothamBold b.TextSize=12
-    Instance.new("UICorner",b).CornerRadius=UDim.new(0,6)
-    b.MouseButton1Click:Connect(function()f(b)end)
-    return b
-end
-local function ON(b,o,t1,t2)
-    b.Text=o and t1 or t2
-    b.BackgroundColor3=o and Color3.fromRGB(50,180,90)or Color3.fromRGB(45,100,200)
-end
+local Zaka = { Flags = {}, Num = {}, OnToggle = {}, StatName = "Melee", Target = "", TpCoord = "0, 50, 0" }
+local alive = true
+if getgenv then getgenv().ZakaBF = Zaka end
 
--- ===== TAB 1: TỐC ĐỘ =====
-local spd=false
-local runSpeed=32
-local speedList={32,100,300,600,1000}
-local speedIdx=1
-B(pages[1],"🏃 Tốc độ: OFF",function(b)
-    spd=not spd ON(b,spd,"🏃 Tốc độ: ON","🏃 Tốc độ: OFF")
-    local c=P.Character
-    if c and c:FindFirstChild("Humanoid")then
-        c.Humanoid.WalkSpeed=spd and runSpeed or 16
-    end
-end)
-B(pages[1],"⚡ Điều chỉnh tốc độ: 32",function(b)
-    speedIdx=speedIdx%#speedList+1
-    runSpeed=speedList[speedIdx]
-    b.Text="⚡ Điều chỉnh tốc độ: "..runSpeed
-    if spd and P.Character and P.Character:FindFirstChild("Humanoid")then
-        P.Character.Humanoid.WalkSpeed=runSpeed
-    end
-end)
+local F = Zaka.Flags
+local N = Zaka.Num
 
--- ===== TAB 2: BIẾN HÌNH =====
-local activeMode=nil
-local activeModel=nil
-local activeBody=nil
-local activeConn=nil
-local buttonMap={}
+-- mặc định
+F.AutoFarm    = false
+F.AutoQuest   = false
+F.KillAura    = false
+F.FastAttack  = false
+F.AutoChest   = false
+F.AutoFruit   = false
+F.AutoSkill   = false
+F.AutoStats   = false
+F.Noclip      = false
+F.Fly         = false
+F.InfiniteEnergy = false
+F.AntiAfk     = true
+F.FullBright  = false
+F.NoFog       = false
+F.EspEnemy    = false
+F.EspPlayer   = false
+F.EspChest    = false
+F.EspFruit    = false
 
-local function restoreCharacter()
-    local c=P.Character
-    if not c then return end
-    for _,v in ipairs(c:GetDescendants())do
-        if v:IsA("BasePart")then v.Transparency=0 v.CanCollide=true v.Anchored=false end
-        if v:IsA("Decal")then v.Transparency=0 end
-    end
-    local hum=c:FindFirstChild("Humanoid")
-    if hum then hum.PlatformStand=false end
+N.FarmRange   = 120
+N.AuraRange   = 35
+N.AttackDelay = 0.12
+N.SkillDelay  = 0.35
+N.QuestDelay  = 3
+N.FlySpeed    = 60
+N.WalkSpeed   = 35
+N.JumpPower   = 90
+
+--=====================================================================
+--  1. HÀM CƠ BẢN
+--=====================================================================
+local function getHRP()
+    local c = LP.Character
+    if c then return c:FindFirstChild("HumanoidRootPart") end
+    return nil
 end
 
-local function stopAll()
-    if activeConn then activeConn:Disconnect() activeConn=nil end
-    if activeModel then activeModel:Destroy() activeModel=nil end
-    activeBody=nil activeMode=nil
-    restoreCharacter()
-    for _,b in pairs(buttonMap)do b.BackgroundColor3=Color3.fromRGB(45,100,200) end
+local function getHum()
+    local c = LP.Character
+    if c then return c:FindFirstChildOfClass("Humanoid") end
+    return nil
 end
 
-local function hideCharacter(c)
-    local hum=c:FindFirstChild("Humanoid")
-    if hum then hum.PlatformStand=true end
-    for _,v in ipairs(c:GetDescendants())do
-        if v:IsA("BasePart")then v.Transparency=1 v.CanCollide=false end
-        if v:IsA("Decal")then v.Transparency=1 end
+local function tpToPos(pos)
+    local hrp = getHRP()
+    if hrp then
+        hrp.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
     end
 end
 
-local function weldTo(main,part)
-    part.Anchored=false part.Massless=true part.CanCollide=false
-    local w=Instance.new("WeldConstraint",part)
-    w.Part0=main w.Part1=part
-end
-
-local function buildCar(cf)
-    local m=Instance.new("Model") m.Name="XeHoi"
-    local body=Instance.new("Part",m)
-    body.Size=Vector3.new(5,1.5,8) body.CFrame=cf
-    body.Color=Color3.fromRGB(220,30,30) body.Material=Enum.Material.Metal
-    body.Anchored=false body.Massless=true body.CanCollide=false
-    local roof=Instance.new("Part",m)
-    roof.Size=Vector3.new(3.5,1.5,3.5) roof.CFrame=cf*CFrame.new(0,1.5,0)
-    roof.Color=Color3.fromRGB(30,30,30) roof.Material=Enum.Material.Metal
-    weldTo(body,roof)
-    for s=-1,1,2 do
-        for z=-1,1,2 do
-            local wheel=Instance.new("Part",m)
-            wheel.Shape=Enum.PartType.Cylinder
-            wheel.Size=Vector3.new(1.5,2,2) wheel.CFrame=cf*CFrame.new(s*2.2,-0.8,z*2.5)*CFrame.Angles(0,0,math.rad(90))
-            wheel.Color=Color3.fromRGB(15,15,15) wheel.Material=Enum.Material.Rubber
-            weldTo(body,wheel)
+local function getEnemies()
+    local out = {}
+    local folder = WS:FindFirstChild("Enemies")
+    if folder then
+        for _, m in ipairs(folder:GetChildren()) do
+            local h = m:FindFirstChild("HumanoidRootPart")
+            local hum = m:FindFirstChildOfClass("Humanoid")
+            if h and hum and hum.Health > 0 then
+                out[#out + 1] = m
+            end
         end
     end
-    return m,body
+    return out
 end
 
-local function buildRobot(cf)
-    local m=Instance.new("Model") m.Name="Robot"
-    local torso=Instance.new("Part",m)
-    torso.Size=Vector3.new(4,4,2) torso.CFrame=cf*CFrame.new(0,1,0)
-    torso.Color=Color3.fromRGB(220,30,30) torso.Material=Enum.Material.Metal
-    torso.Anchored=false torso.Massless=true torso.CanCollide=false
-    local head=Instance.new("Part",m)
-    head.Size=Vector3.new(2,2,2) head.CFrame=cf*CFrame.new(0,4,0)
-    head.Color=Color3.fromRGB(200,200,200) head.Material=Enum.Material.Metal
-    weldTo(torso,head)
-    for s=-1,1,2 do
-        local arm=Instance.new("Part",m)
-        arm.Size=Vector3.new(1.5,4,1.5) arm.CFrame=cf*CFrame.new(s*2.75,1,0)
-        arm.Color=Color3.fromRGB(30,30,30) arm.Material=Enum.Material.Metal
-        weldTo(torso,arm)
-        local leg=Instance.new("Part",m)
-        leg.Size=Vector3.new(1.5,4,1.5) leg.CFrame=cf*CFrame.new(s*1,-2.5,0)
-        leg.Color=Color3.fromRGB(30,30,30) leg.Material=Enum.Material.Metal
-        weldTo(torso,leg)
+local function nearestEnemy(range)
+    local hrp = getHRP()
+    if not hrp then return nil end
+    local best, bestD
+    for _, m in ipairs(getEnemies()) do
+        local h = m:FindFirstChild("HumanoidRootPart")
+        if h then
+            local d = (h.Position - hrp.Position).Magnitude
+            if d <= range and (not bestD or d < bestD) then
+                best, bestD = m, d
+            end
+        end
     end
-    return m,torso
+    return best
 end
 
-local function buildDragon(cf)
-    local m=Instance.new("Model") m.Name="Rong"
-    local body=Instance.new("Part",m)
-    body.Shape=Enum.PartType.Ball
-    body.Size=Vector3.new(4,4,9) body.CFrame=cf
-    body.Color=Color3.fromRGB(180,30,30) body.Material=Enum.Material.Neon
-    body.Anchored=false body.Massless=true body.CanCollide=false
-    local head=Instance.new("Part",m)
-    head.Shape=Enum.PartType.Ball
-    head.Size=Vector3.new(4,4,4) head.CFrame=cf*CFrame.new(0,1.5,4.5)
-    head.Color=Color3.fromRGB(200,40,40) head.Material=Enum.Material.Neon
-    weldTo(body,head)
-    local snout=Instance.new("Part",m)
-    snout.Size=Vector3.new(2.5,2,2.5) snout.CFrame=cf*CFrame.new(0,1,6.2)
-    snout.Color=Color3.fromRGB(220,60,60) snout.Material=Enum.Material.Neon
-    weldTo(head,snout)
-    for s=-1,1,2 do
-        local wing=Instance.new("Part",m)
-        wing.Size=Vector3.new(7,0.5,4) wing.CFrame=cf*CFrame.new(s*5,2.5,0)
-        wing.Color=Color3.fromRGB(150,20,20) wing.Material=Enum.Material.Neon
-        weldTo(body,wing)
-        local horn=Instance.new("Part",m)
-        horn.Size=Vector3.new(0.6,2.5,0.6) horn.CFrame=cf*CFrame.new(s*1.3,3.5,4.5)
-        horn.Color=Color3.fromRGB(255,200,50) horn.Material=Enum.Material.Neon
-        weldTo(head,horn)
-    end
-    for i=1,3 do
-        local tail=Instance.new("Part",m)
-        tail.Shape=Enum.PartType.Ball
-        tail.Size=Vector3.new(3-i*0.6,3-i*0.6,2) tail.CFrame=cf*CFrame.new(0,0.5,-5-i*2)
-        tail.Color=Color3.fromRGB(120,20,20) tail.Material=Enum.Material.Neon
-        weldTo(body,tail)
-    end
-    return m,body
+local function doAttack()
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton1(Vector2.new(0, 0))
+    end)
 end
 
-local function buildGodDragon(cf)
-    local m=Instance.new("Model") m.Name="ThanRong"
-    local body=Instance.new("Part",m)
-    body.Shape=Enum.PartType.Ball
-    body.Size=Vector3.new(6,6,12) body.CFrame=cf
-    body.Color=Color3.fromRGB(255,200,50) body.Material=Enum.Material.Neon
-    body.Anchored=false body.Massless=true body.CanCollide=false
-    local head=Instance.new("Part",m)
-    head.Shape=Enum.PartType.Ball
-    head.Size=Vector3.new(5,5,5) head.CFrame=cf*CFrame.new(0,2,6)
-    head.Color=Color3.fromRGB(255,180,40) head.Material=Enum.Material.Neon
-    weldTo(body,head)
-    local snout=Instance.new("Part",m)
-    snout.Size=Vector3.new(3,2.5,3) snout.CFrame=cf*CFrame.new(0,1.5,8.5)
-    snout.Color=Color3.fromRGB(255,150,30) snout.Material=Enum.Material.Neon
-    weldTo(head,snout)
-    for s=-1,1,2 do
-        local wing=Instance.new("Part",m)
-        wing.Size=Vector3.new(10,0.6,5) wing.CFrame=cf*CFrame.new(s*7,3,0)
-        wing.Color=Color3.fromRGB(255,220,80) wing.Material=Enum.Material.Neon
-        weldTo(body,wing)
-        local horn=Instance.new("Part",m)
-        horn.Size=Vector3.new(0.8,3.5,0.8) horn.CFrame=cf*CFrame.new(s*1.6,4.5,6)
-        horn.Color=Color3.fromRGB(255,255,255) horn.Material=Enum.Material.Neon
-        weldTo(head,horn)
+local function pressKey(key)
+    pcall(function()
+        VIM:SendKeyEvent(true, key, false)
+        sleep(0.05)
+        VIM:SendKeyEvent(false, key, false)
+    end)
+end
+
+local function getLevel()
+    local d = LP:FindFirstChild("Data")
+    if d then
+        local lv = d:FindFirstChild("Level")
+        if lv and type(lv.Value) == "number" then return lv.Value end
     end
-    for i=1,4 do
+    local ls = LP:FindFirstChild("leaderstats")
+    if ls then
+        local lv = ls:FindFirstChild("Level")
+        if lv and type(lv.Value) == "number" then return lv.Value end
+    end
+    return nil
+end
+
+local function getPoints()
+    local d = LP:FindFirstChild("Data")
+    if d then
+        local p = d:FindFirstChild("Points")
+        if p and type(p.Value) == "number" then return p.Value end
+    end
+    return nil
+end
+
+local function getComm()
+    local r = Rep:FindFirstChild("Remotes")
+    if r then
+        return r:FindFirstChild("CommF_") or r:FindFirstChild("CommE_") or r:FindFirstChild("Comm")
+    end
+    return nil
+end
+
+local function getPartOf(obj)
+    if obj:IsA("BasePart") then return obj end
+    if obj:IsA("Model") then return obj:FindFirstChildWhichIsA("BasePart", true) end
+    return nil
+end
+
+local function tpToModel(m)
+    local pos
+    if m:IsA("Model") then
+        local ok, cf = pcall(function() return m:GetPivot() end)
+        if ok and cf then pos = cf.Position end
+    elseif m:IsA("BasePart") then
+        pos = m.Position
+    end
+    if pos then tpToPos(pos) end
+end
+
+-- ---- quét rương / trái cây (cache 3 giây) ----
+local scanCache = { chest = {}, chestAt = 0, fruit = {}, fruitAt = 0 }
+
+local function scanDeep(matchFn, cap)
+    local out = {}
+    for _, d in ipairs(WS:GetDescendants()) do
+        if matchFn(d) then
+            out[#out + 1] = d
+            if #out >= cap then break end
+        end
+    end
+    return out
+end
+
+local function getChests()
+    if time() - scanCache.chestAt > 3 then
+        scanCache.chestAt = time()
+        local folder = WS:FindFirstChild("Chests")
+        if not folder then
+            local map = WS:FindFirstChild("Map")
+            folder = map and map:FindFirstChild("Chests")
+        end
+        if folder then
+            scanCache.chest = folder:GetChildren()
+        else
+            scanCache.chest = scanDeep(function(d)
+                return (d:IsA("Model") or d:IsA("BasePart")) and d.Name:lower():find("chest") ~= nil
+            end, 60)
+        end
+    end
+    return scanCache.chest
+end
+
+local function getFruits()
+    if time() - scanCache.fruitAt > 3 then
+        scanCache.fruitAt = time()
+        local folder = WS:FindFirstChild("Fruits")
+        if not folder then
+            local map = WS:FindFirstChild("Map")
+            folder = map and map:FindFirstChild("Fruits")
+        end
+        if folder then
+            scanCache.fruit = folder:GetChildren()
+        else
+            scanCache.fruit = scanDeep(function(d)
+                return d:IsA("Model") and d.Name:lower():find("fruit") ~= nil
+            end, 40)
+        end
+    end
+    return scanCache.fruit
+end
+
+-- ---- danh sách đảo ----
+local function getIslands()
+    local out = {}
+    local map = WS:FindFirstChild("Map")
+    if map then
+        for _, v in ipairs(map:GetChildren()) do
+            out[#out + 1] = v
+        end
+    end
+    if #out == 0 then
+        for _, v in ipairs(WS:GetChildren()) do
+            if v:IsA("Model") then
+                out[#out + 1] = v
+            end
+        end
+    end
+    return out
+end
+
+-- ---- bảng quest sea 1 (sửa tên ở đây nếu game đổi) ----
+local QUEST_LIST = {
+    { "Bandit",          1   },
+    { "Gorilla",         5   },
+    { "Pirate",          10  },
+    { "Brute",           20  },
+    { "Desert Bandit",   30  },
+    { "Desert Officer",  40  },
+    { "Snow Bandit",     50  },
+    { "Snowman",         60  },
+    { "Frost Officer",   70  },
+    { "Sky Bandit",      80  },
+    { "Dark Master",     90  },
+    { "Sky Emperor",     100 },
+}
+
+local function startQuest(name, lvl)
+    local comm = getComm()
+    if not comm then return end
+    pcall(function()
+        comm:InvokeServer("StartQuest", name, lvl)
+    end)
+end
+
+--=====================================================================
+--  2. CÁC CHỨC NĂNG
+--=====================================================================
+
+-- ---- TP tới quái ----
+local function tpNearestEnemy()
+    local e = nearestEnemy(5000)
+    if e then
+        local h = e:FindFirstChild("HumanoidRootPart")
+        if h then tpToPos(h.Position) end
+    end
+end
+
+-- ---- TP tới người chơi ----
+local function tpToPlayer(name)
+    if not name or name == "" then return end
+    for _, pl in ipairs(Players:GetPlayers()) do
+        if pl ~= LP and pl.Name:lower() == name:lower() and pl.Character then
+            local h = pl.Character:FindFirstChild("HumanoidRootPart")
+            if h then tpToPos(h.Position) end
+            return
+        end
+    end
+end
+
+-- ---- Server hop ----
+local function serverHop()
+    pcall(function()
+        TeleportService:Teleport(game.PlaceId, LP)
+    end)
+end
+
+-- ---- Noclip khôi phục va chạm ----
+local function restoreCollide()
+    local c = LP.Character
+    if not c then return end
+    for _, p in ipairs(c:GetDescendants()) do
+        if p:IsA("BasePart") then
+            p.CanCollide = (p.Name == "HumanoidRootPart")
+        end
+    end
+end
+
+-- ---- FullBright / NoFog ----
+local origLight = {
+    Brightness   = Lighting.Brightness,
+    ClockTime    = Lighting.ClockTime,
+    GlobalShadows = Lighting.GlobalShadows,
+    Ambient      = Lighting.Ambient,
+    FogEnd       = Lighting.FogEnd,
+    FogStart     = Lighting.FogStart,
+}
+
+Zaka.OnToggle.Fly = function(on)
+    local hum = getHum()
+    if hum then hum.PlatformStand = on end
+end
+
+Zaka.OnToggle.Noclip = function(on)
+    if not on then restoreCollide() end
+end
+
+Zaka.OnToggle.FullBright = function(on)
+    if on then
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 14
+        Lighting.GlobalShadows = false
+        Lighting.Ambient = Color3.fromRGB(170, 170, 170)
+    else
+        Lighting.Brightness = origLight.Brightness
+        Lighting.ClockTime = origLight.ClockTime
+        Lighting.GlobalShadows = origLight.GlobalShadows
+        Lighting.Ambient = origLight.Ambient
+    end
+end
+
+Zaka.OnToggle.NoFog = function(on)
+    if on then
+        Lighting.FogStart = 100000
+        Lighting.FogEnd = 100000
+    else
+        Lighting.FogStart = origLight.FogStart
+        Lighting.FogEnd = origLight.FogEnd
+    end
+end
+
+--=====================================================================
+--  3. VÒNG LẶP CHỨC NĂNG
+--=====================================================================
+
+-- 3.1 Combat + Farm
+spawnTask(function()
+    while alive do
+        local cd = 0.2
+        local did = false
+        local hrp = getHRP()
+        if hrp then
+            if F.AutoFarm then
+                local e = nearestEnemy(N.FarmRange)
+                if e then
+                    local h = e:FindFirstChild("HumanoidRootPart")
+                    if h then
+                        tpToPos(h.Position)
+                        did = true
+                    end
+                end
+            end
+            if F.KillAura then
+                if nearestEnemy(N.AuraRange) then
+                    did = true
+                end
+            end
+            if did then
+                doAttack()
+                if F.FastAttack then
+                    cd = N.AttackDelay
+                else
+                    cd = 0.2
+                end
+            end
+        end
+        sleep(cd)
+    end
+end)
+
+-- 3.2 Tốc độ / nhảy
+spawnTask(function()
+    while alive do
+        local hum = getHum()
+        if hum then
+            pcall(function()
+                hum.WalkSpeed = N.WalkSpeed
+                hum.UseJumpPower = true
+                hum.JumpPower = N.JumpPower
+            end)
+        end
+        sleep(0.5)
+    end
+end)
+
+-- 3.3 Năng lượng vô hạn
+spawnTask(function()
+    while alive do
+        if F.InfiniteEnergy then
+            local d = LP:FindFirstChild("Data")
+            if d then
+                for _, v in ipairs(d:GetChildren()) do
+                    if v.Name:lower():find("energy") and type(v.Value) == "number" then
+                        pcall(function() v.Value = 100 end)
+                    end
+                end
+            end
+        end
+        sleep(0.4)
+    end
+end)
+
+-- 3.4 Noclip
+spawnTask(function()
+    while alive do
+        if F.Noclip then
+            local c = LP.Character
+            if c then
+                for _, p in ipairs(c:GetDescendants()) do
+                    if p:IsA("BasePart") and p.CanCollide then
+                        p.CanCollide = false
+                    end
+                end
+            end
+            sleep(0.05)
+        else
+            sleep(0.3)
+        end
+    end
+end)
+
+-- 3.5 Auto Skill (Z X C V)
+spawnTask(function()
+    local keys = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.V }
+    local i = 1
+    while alive do
+        if F.AutoSkill then
+            local k = keys[i]
+            i = i % #keys + 1
+            pressKey(k)
+            sleep(N.SkillDelay)
+        else
+            sleep(0.3)
+        end
+    end
+end)
+
+-- 3.6 Auto Quest
+spawnTask(function()
+    local last = nil
+    while alive do
+        if F.AutoQuest then
+            local lvl = getLevel()
+            if lvl then
+                local pick = nil
+                for _, q in ipairs(QUEST_LIST) do
+                    if q[2] <= lvl then pick = q end
+                end
+                if pick and pick[1] ~= last then
+                    last = pick[1]
+                    startQuest(pick[1], pick[2])
+                end
+            end
+            sleep(N.QuestDelay)
+        else
+            last = nil
+            sleep(0.5)
+        end
+    end
+end)
+
+-- 3.7 Auto Chest
+spawnTask(function()
+    while alive do
+        if F.AutoChest then
+            local hrp = getHRP()
+            if hrp then
+                local best, bestD
+                for _, c in ipairs(getChests()) do
+                    local part = getPartOf(c)
+                    if part and part.Parent then
+                        local d = (part.Position - hrp.Position).Magnitude
+                        if not bestD or d < bestD then
+                            best, bestD = part, d
+                        end
+                    end
+                end
+                if best then tpToPos(best.Position) end
+            end
+            sleep(0.5)
+        else
+            sleep(0.5)
+        end
+    end
+end)
+
+-- 3.8 Auto Fruit
+spawnTask(function()
+    while alive do
+        if F.AutoFruit then
+            local hrp = getHRP()
+            if hrp then
+                local best, bestD
+                for _, c in ipairs(getFruits()) do
+                    local part = getPartOf(c)
+                    if part and part.Parent then
+                        local d = (part.Position - hrp.Position).Magnitude
+                        if not bestD or d < bestD then
+                            best, bestD = part, d
+                        end
+                    end
+                end
+                if best then tpToPos(best.Position) end
+            end
+            sleep(0.5)
+        else
+            sleep(0.5)
+        end
+    end
+end)
+
+-- 3.9 Auto Stats (cộng điểm)
+spawnTask(function()
+    while alive do
+        if F.AutoStats then
+            local pts = getPoints()
+            if pts and pts > 0 then
+                local comm = getComm()
+                if comm then
+                    pcall(function()
+                        comm:InvokeServer("AddPoint", Zaka.StatName, 1)
+                    end)
+                end
+            end
+            sleep(0.4)
+        else
+            sleep(0.5)
+        end
+    end
+end)
+
+-- 3.10 Fly
+RunService.Heartbeat:Connect(function(dt)
+    if not alive then return end
+    if not F.Fly then return end
+    local hrp = getHRP()
+    local hum = getHum()
+    if not hrp or not hum then return end
+    local cam = WS.CurrentCamera
+    if not cam then return end
+
+    local dir = Vector3.new(0, 0, 0)
+    if UIS:IsKeyDown(Enum.KeyCode.W) then dir = dir + cam.CFrame.LookVector end
+    if UIS:IsKeyDown(Enum.KeyCode.S) then dir = dir - cam.CFrame.LookVector end
+    if UIS:IsKeyDown(Enum.KeyCode.A) then dir = dir - cam.CFrame.RightVector end
+    if UIS:IsKeyDown(Enum.KeyCode.D) then dir = dir + cam.CFrame.RightVector end
+    if UIS:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0, 1, 0) end
+    if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then dir = dir - Vector3.new(0, 1, 0) end
+
+    if dir.Magnitude > 0 then
+        dir = dir.Unit * N.FlySpeed * dt
+    end
+
+    hum.PlatformStand = true
+    pcall(function()
+        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+    end)
+    hrp.CFrame = hrp.CFrame + dir
+end)
+
+-- 3.11 Anti AFK
+LP.Idled:Connect(function()
+    if not alive then return end
+    if not F.AntiAfk then return end
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new(0, 0))
+    end)
+end)
+
+--=====================================================================
+--  4. ESP
+--=====================================================================
+local espObjs = {}
+local hasDrawing = (Drawing ~= nil)
+
+local function espRemove(inst)
+    local d = espObjs[inst]
+    if d then
+        for _, o in pairs(d) do
+            pcall(function() o:Remove() end)
+        end
+        espObjs[inst] = nil
+    end
+end
+
+local function espHideAll()
+    for inst in pairs(espObjs) do
+        espRemove(inst)
+    end
+end
+
+local function espUpdate()
+    if not hasDrawing then return end
+    local cam = WS.CurrentCamera
+    if not cam then return end
+    local hrp = getHRP()
+    local origin = hrp and hrp.Position or cam.CFrame.Position
+    local keep = {}
+
+    local function draw(inst, pos, text, color)
+        if keep[inst] then return end
+        keep[inst] = true
+        local d = espObjs[inst]
+        if not d then
+            local box = Drawing.new("Square")
+            box.Thickness = 1
+            box.Filled = false
+            box.Visible = false
+            local txt = Drawing.new("Text")
+            txt.Size = 14
+            txt.Center = true
+            txt.Outline = true
+            txt.OutlineColor = Color3.fromRGB(0, 0, 0)
+            txt.Visible = false
+            local dst = Drawing.new("Text")
+            dst.Size = 13
+            dst.Center = true
+            dst.Outline = true
+            dst.OutlineColor = Color3.fromRGB(0, 0, 0)
+            dst.Visible = false
+            d = { box = box, txt = txt, dst = dst }
+            espObjs[inst] = d
+        end
+
+        local v, onScreen = cam:WorldToViewportPoint(pos)
+        if not onScreen then
+            d.box.Visible = false
+            d.txt.Visible = false
+            d.dst.Visible = false
+            return
+        end
+
+        local dist = (pos - origin).Magnitude
+        local h = math.clamp(1400 / math.max(dist, 1), 26, 260)
+        local w = h * 0.55
+
+        d.box.Size = Vector2.new(w, h)
+        d.box.Position = Vector2.new(v.X - w / 2, v.Y - h / 2)
+        d.box.Color = color
+        d.box.Visible = true
+
+        d.txt.Text = text
+        d.txt.Color = color
+        d.txt.Position = Vector2.new(v.X, v.Y - h / 2 - 16)
+        d.txt.Visible = true
+
+        d.dst.Text = tostring(math.floor(dist)) .. "m"
+        d.dst.Color = color
+        d.dst.Position = Vector2.new(v.X, v.Y + h / 2 + 2)
+        d.dst.Visible = true
+    end
+
+    if F.EspEnemy then
+        for _, m in ipairs(getEnemies()) do
+            local h = m:FindFirstChild("HumanoidRootPart")
+            if h then
+                draw(m, h.Position, tostring(m.Name), Color3.fromRGB(255, 80, 80))
+            end
+        end
+    end
+
+    if F.EspPlayer then
+        for _, pl in ipairs(Players:GetPlayers()) do
+            if pl ~= LP and pl.Character then
+                local h = pl.Character:FindFirstChild("HumanoidRootPart")
+                if h then
+                    draw(pl.Character, h.Position, pl.Name, Color3.fromRGB(90, 180, 255))
+                end
+            end
+        end
+    end
+
+    if F.EspChest then
+        for _, c in ipairs(getChests()) do
+            local part = getPartOf(c)
+            if part then
+                draw(c, part.Position, "Chest", Color3.fromRGB(255, 210, 70))
+            end
+        end
+    end
+
+    if F.EspFruit then
+        for _, c in ipairs(getFruits()) do
+            local p for i=1,4 do
         local tail=Instance.new("Part",m)
         tail.Shape=Enum.PartType.Ball
         tail.Size=Vector3.new(4-i*0.7,4-i*0.7,2.5) tail.CFrame=cf*CFrame.new(0,0.8,-7-i*2.3)
